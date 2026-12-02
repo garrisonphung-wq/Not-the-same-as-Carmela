@@ -46,8 +46,8 @@ class AICodeCompanion:
         auto_host: bool = True,
         character: str = "pangdun",
         chick_name: str = "小胖墩",
-        ai_role: str = "climber",
-        climb_target_name: str | None = "小胖墩 (AI)",
+        ai_role: str = "free",
+        climb_target_name: str | None = None,
         allow_chat_reply: bool = True,
     ) -> None:
         self.server_url = server_url
@@ -274,6 +274,15 @@ class AICodeCompanion:
             self.rocket_charge_dur = random.uniform(1.4, 2.2)
             self.rocket_impulse = random.uniform(64.0, 95.0)    # ~5.8-8.6s airtime -> catches fire at 5s + crater dive!
 
+    def _has_player_above(self) -> bool:
+        """True if another player is standing on top of or leaping onto this AI chick."""
+        for p in self.other_players.values():
+            horiz_d = math.hypot(p["wx"] - self.wx, p["wz"] - self.wz)
+            o_y = float(p.get("jump_y", 0.0))
+            if horiz_d < 2.2 and (self.jump_offset_y + 0.25) <= o_y <= (self.jump_offset_y + 3.5):
+                return True
+        return False
+
     def _choose_next_action(self) -> None:
         if self.ai_role in ("still", "jump_only"):
             self.dest_x = self.wx
@@ -443,8 +452,8 @@ class AICodeCompanion:
             self.target_head_yaw = random.uniform(-0.7, 0.7)
             self.target_head_pitch = random.uniform(-0.25, 0.45)
             self.mode_timer = random.uniform(1.2, 2.6)
-        elif roll < 0.62:
-            # Normal playful jump
+        elif roll < 0.62 and not self._has_player_above():
+            # Normal playful jump (skip if a player is jumping onto or standing on the AI!)
             self.mode = "idle"
             self.is_walking = False
             self.is_running = False
@@ -452,7 +461,7 @@ class AICodeCompanion:
             self.crouch_timer = 0.0
             self.jump_amount = 0.0
             self.mode_timer = random.uniform(1.5, 2.8)
-        elif roll < 0.78 and not inside_coop:
+        elif roll < 0.78 and not inside_coop and not self._has_player_above():
             # ROCKET CHICKEN! (look up, crouch + arms down, spin launch into sky, dive into crater!)
             self.mode = "rocket"
             self.start_rocket_chicken()
@@ -1696,6 +1705,7 @@ def main() -> None:
     parser.add_argument("--name", default="小胖墩 (AI)")
     parser.add_argument("--character", default="pangdun")
     parser.add_argument("--chick", default="小胖墩")
+    parser.add_argument("--role", default="free")
     parser.add_argument("--no-auto-host", action="store_true")
     args = parser.parse_args()
 
@@ -1705,6 +1715,8 @@ def main() -> None:
         auto_host=not args.no_auto_host,
         character=args.character,
         chick_name=args.chick,
+        ai_role=args.role,
+        climb_target_name=None,
     )
     try:
         asyncio.run(bot.run())
